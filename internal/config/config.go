@@ -10,6 +10,7 @@ import (
 type Config struct {
 	DatabaseURL     string
 	Port            int
+	MetricsPort     int
 	DBMaxConns      int32
 	ShutdownTimeout time.Duration
 	MigrateOnStart  bool
@@ -19,6 +20,7 @@ func Load() (Config, error) {
 	cfg := Config{
 		DatabaseURL:     os.Getenv("DATABASE_URL"),
 		Port:            8080,
+		MetricsPort:     9090,
 		DBMaxConns:      10,
 		ShutdownTimeout: 10 * time.Second,
 	}
@@ -33,6 +35,16 @@ func Load() (Config, error) {
 		if err != nil || cfg.Port < 1 || cfg.Port > 65535 {
 			return Config{}, fmt.Errorf("PORT must be a number between 1 and 65535")
 		}
+	}
+
+	if value := os.Getenv("METRICS_PORT"); value != "" {
+		cfg.MetricsPort, err = strconv.Atoi(value)
+		if err != nil || cfg.MetricsPort < 1 || cfg.MetricsPort > 65535 {
+			return Config{}, fmt.Errorf("METRICS_PORT must be a number between 1 and 65535")
+		}
+	}
+	if cfg.MetricsPort == cfg.Port {
+		return Config{}, fmt.Errorf("METRICS_PORT must differ from PORT")
 	}
 
 	if value := os.Getenv("DB_MAX_CONNS"); value != "" {

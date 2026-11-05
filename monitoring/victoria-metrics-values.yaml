@@ -1,0 +1,25 @@
+# VictoriaMetrics Single configuration for the local Minikube environment.
+# The chart version used by the deployment commands and report is pinned to 0.49.0.
+server:
+  retentionPeriod: 7d
+
+  persistentVolume:
+    enabled: true
+    size: 2Gi
+
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: "1"
+      memory: 1Gi
+
+  # Enables the built-in Prometheus-compatible scraper. The chart's standard
+  # kubernetes-pods job discovers pod annotations prometheus.io/*.
+  scrape:
+    enabled: true
+    config:
+      global:
+        scrape_interval: 15s
+        scrape_timeout: 10s

@@ -13,6 +13,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	appmetrics "task-tracker/internal/metrics"
 	"task-tracker/internal/models"
 	postgresrepo "task-tracker/internal/repository/postgres"
 	"task-tracker/web"
@@ -24,10 +25,11 @@ type Handler struct {
 	repository *postgresrepo.Repository
 	db         *pgxpool.Pool
 	logger     *slog.Logger
+	metrics    *appmetrics.Metrics
 }
 
-func New(repo *postgresrepo.Repository, db *pgxpool.Pool, logger *slog.Logger) http.Handler {
-	h := &Handler{repository: repo, db: db, logger: logger}
+func New(repo *postgresrepo.Repository, db *pgxpool.Pool, logger *slog.Logger, metrics *appmetrics.Metrics) http.Handler {
+	h := &Handler{repository: repo, db: db, logger: logger, metrics: metrics}
 	mux := http.NewServeMux()
 
 	mux.HandleFunc("GET /health/live", h.live)
@@ -101,6 +103,7 @@ func (h *Handler) createProject(w http.ResponseWriter, r *http.Request) {
 		h.internalError(w, err)
 		return
 	}
+	h.metrics.ProjectCreated()
 	w.Header().Set("Location", fmt.Sprintf("/api/projects/%d", project.ID))
 	writeJSON(w, http.StatusCreated, project)
 }
@@ -137,6 +140,7 @@ func (h *Handler) deleteProject(w http.ResponseWriter, r *http.Request) {
 		h.repositoryError(w, err)
 		return
 	}
+	h.metrics.ProjectDeleted()
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -199,6 +203,7 @@ func (h *Handler) createTask(w http.ResponseWriter, r *http.Request) {
 		h.internalError(w, err)
 		return
 	}
+	h.metrics.TaskCreated()
 	w.Header().Set("Location", fmt.Sprintf("/api/tasks/%d", task.ID))
 	writeJSON(w, http.StatusCreated, task)
 }
@@ -221,11 +226,23 @@ func (h *Handler) updateTask(w http.ResponseWriter, r *http.Request) {
 		h.repositoryError(w, err)
 		return
 	}
+	wasDone := false
+	if input.Status == models.TaskStatusDone {
+		current, err := h.repository.GetTask(r.Context(), id)
+		if err != nil {
+			h.repositoryError(w, err)
+			return
+		}
+		wasDone = current.Status == models.TaskStatusDone
+	}
 
 	task, err := h.repository.UpdateTask(r.Context(), id, input)
 	if err != nil {
 		h.repositoryError(w, err)
 		return
+	}
+	if task.Status == models.TaskStatusDone && !wasDone {
+		h.metrics.TaskCompleted()
 	}
 	writeJSON(w, http.StatusOK, task)
 }
@@ -239,6 +256,7 @@ func (h *Handler) deleteTask(w http.ResponseWriter, r *http.Request) {
 		h.repositoryError(w, err)
 		return
 	}
+	h.metrics.TaskDeleted()
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -351,6 +369,7 @@ func (h *Handler) logRequest(next http.Handler) http.Handler {
 		started := time.Now()
 		recorder := &responseRecorder{ResponseWriter: w, status: http.StatusOK}
 		next.ServeHTTP(recorder, r)
+		h.metrics.ObserveHTTPRequest(r.Method, r.Pattern, recorder.status, time.Since(started))
 		h.logger.Info("request completed",
 			"method", r.Method,
 			"path", r.URL.Path,

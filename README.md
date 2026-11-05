@@ -59,6 +59,7 @@ DELETE /api/tasks/{id}
 
 GET    /health/live
 GET    /health/ready
+GET    /metrics (отдельный внутренний порт 9090)
 ```
 
 Допустимые статусы задачи: `todo`, `in_progress`, `done`.
@@ -69,6 +70,7 @@ GET    /health/ready
 |---|---|---|
 | `DATABASE_URL` | Строка подключения к PostgreSQL | обязательна |
 | `PORT` | HTTP-порт приложения | `8080` |
+| `METRICS_PORT` | Внутренний порт OpenMetrics endpoint | `9090` |
 | `DB_MAX_CONNS` | Максимальный размер пула соединений | `10` |
 | `SHUTDOWN_TIMEOUT` | Таймаут корректного завершения | `10s` |
 | `MIGRATE_ON_START` | Применять миграции при старте HTTP-сервиса | `false` |

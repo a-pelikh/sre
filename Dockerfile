@@ -22,6 +22,6 @@ WORKDIR /app
 COPY --from=build /out/server /out/migrate ./
 
 USER app
-EXPOSE 8080
+EXPOSE 8080 9090
 
 ENTRYPOINT ["/app/server"]

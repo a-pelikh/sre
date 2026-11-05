@@ -11,14 +11,20 @@ spec:
     metadata:
       labels:
         app: task-tracker
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "9090"
+        prometheus.io/path: "/metrics"
     spec:
       containers:
         - name: task-tracker
-          image: task-tracker:1.1
+          image: task-tracker:1.2
           imagePullPolicy: Never
           ports:
             - name: http
               containerPort: 8080
+            - name: metrics
+              containerPort: 9090
           envFrom:
             - configMapRef:
                 name: task-tracker-config

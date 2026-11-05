@@ -15,6 +15,7 @@ import (
 	"task-tracker/internal/config"
 	"task-tracker/internal/database"
 	httphandler "task-tracker/internal/handlers/http"
+	appmetrics "task-tracker/internal/metrics"
 	postgresrepo "task-tracker/internal/repository/postgres"
 )
 
@@ -66,9 +67,20 @@ func run(logger *slog.Logger) error {
 	defer pool.Close()
 
 	repo := postgresrepo.New(pool)
+	metrics := appmetrics.New()
 	server := &http.Server{
 		Addr:              fmt.Sprintf(":%d", cfg.Port),
-		Handler:           httphandler.New(repo, pool, logger),
+		Handler:           httphandler.New(repo, pool, logger, metrics),
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       15 * time.Second,
+		WriteTimeout:      15 * time.Second,
+		IdleTimeout:       60 * time.Second,
+	}
+	metricsMux := http.NewServeMux()
+	metricsMux.Handle("GET /metrics", metrics.Handler())
+	metricsServer := &http.Server{
+		Addr:              fmt.Sprintf(":%d", cfg.MetricsPort),
+		Handler:           metricsMux,
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      15 * time.Second,
@@ -77,18 +89,28 @@ func run(logger *slog.Logger) error {
 
 	shutdownSignal, stopSignals := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stopSignals()
-	serverErrors := make(chan error, 1)
-	go func() {
-		logger.Info("http server started", "address", server.Addr)
-		serverErrors <- server.ListenAndServe()
-	}()
+	type serverResult struct {
+		name string
+		err  error
+	}
+	serverResults := make(chan serverResult, 2)
+	startServer := func(name string, server *http.Server) {
+		go func() {
+			logger.Info(name+" server started", "address", server.Addr)
+			serverResults <- serverResult{name: name, err: server.ListenAndServe()}
+		}()
+	}
+	startServer("http", server)
+	startServer("metrics", metricsServer)
 
+	var runErr error
 	select {
-	case err := <-serverErrors:
-		if !errors.Is(err, http.ErrServerClosed) {
-			return fmt.Errorf("serve HTTP: %w", err)
+	case result := <-serverResults:
+		if errors.Is(result.err, http.ErrServerClosed) {
+			runErr = fmt.Errorf("%s server stopped unexpectedly", result.name)
+		} else {
+			runErr = fmt.Errorf("serve %s: %w", result.name, result.err)
 		}
-		return nil
 	case <-shutdownSignal.Done():
 		logger.Info("shutdown signal received")
 	}
@@ -98,6 +120,9 @@ func run(logger *slog.Logger) error {
 	if err := server.Shutdown(shutdownCtx); err != nil {
 		return fmt.Errorf("shutdown HTTP server: %w", err)
 	}
+	if err := metricsServer.Shutdown(shutdownCtx); err != nil {
+		return fmt.Errorf("shutdown metrics server: %w", err)
+	}
 	logger.Info("http server stopped")
-	return nil
+	return runErr
 }
