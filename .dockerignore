@@ -5,3 +5,10 @@
 bin
 coverage.out
 *.log
+*.zip
+*.mov
+*.mp4
+screenshots
+alerting-screenshots
+grafana-submission
+deploy-strategies/evidence

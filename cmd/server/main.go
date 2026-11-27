@@ -16,6 +16,7 @@ import (
 	"task-tracker/internal/database"
 	httphandler "task-tracker/internal/handlers/http"
 	appmetrics "task-tracker/internal/metrics"
+	"task-tracker/internal/release"
 	postgresrepo "task-tracker/internal/repository/postgres"
 )
 
@@ -47,6 +48,7 @@ func newLogger() *slog.Logger {
 }
 
 func run(logger *slog.Logger) error {
+	logger = logger.With("version", release.Version, "pod", release.PodName())
 	cfg, err := config.Load()
 	if err != nil {
 		return fmt.Errorf("load config: %w", err)

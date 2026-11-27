@@ -42,5 +42,19 @@ services:
         condition: service_completed_successfully
     restart: unless-stopped
 
+  prober:
+    build: .
+    entrypoint: ["/app/prober"]
+    environment:
+      TARGET_URL: http://app:8080
+      PROBE_PORT: "9115"
+      PROBE_INTERVAL: 15s
+      PROBE_TIMEOUT: 5s
+    ports:
+      - "${PROBE_PORT:-9115}:9115"
+    depends_on:
+      - app
+    restart: unless-stopped
+
 volumes:
   postgres_data:

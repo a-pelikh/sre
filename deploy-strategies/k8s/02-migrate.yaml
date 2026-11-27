@@ -1,0 +1,17 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: task-tracker-migrate
+spec:
+  backoffLimit: 3
+  template:
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: migrate
+          image: task-tracker:strat-v1
+          imagePullPolicy: Never
+          command: [/app/migrate, up]
+          envFrom:
+            - secretRef:
+                name: database

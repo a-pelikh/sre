@@ -1,6 +1,7 @@
 package http
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -15,6 +16,7 @@ import (
 
 	appmetrics "task-tracker/internal/metrics"
 	"task-tracker/internal/models"
+	"task-tracker/internal/release"
 	postgresrepo "task-tracker/internal/repository/postgres"
 	"task-tracker/web"
 )
@@ -34,6 +36,9 @@ func New(repo *postgresrepo.Repository, db *pgxpool.Pool, logger *slog.Logger, m
 
 	mux.HandleFunc("GET /health/live", h.live)
 	mux.HandleFunc("GET /health/ready", h.ready)
+	mux.HandleFunc("GET /api/version", func(w http.ResponseWriter, _ *http.Request) {
+		writeJSON(w, http.StatusOK, map[string]string{"version": release.Version, "pod": release.PodName()})
+	})
 
 	mux.HandleFunc("GET /api/projects", h.listProjects)
 	mux.HandleFunc("POST /api/projects", h.createProject)
@@ -57,7 +62,9 @@ func (h *Handler) live(w http.ResponseWriter, _ *http.Request) {
 }
 
 func (h *Handler) ready(w http.ResponseWriter, r *http.Request) {
-	if err := h.db.Ping(r.Context()); err != nil {
+	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+	defer cancel()
+	if err := h.db.Ping(ctx); err != nil {
 		h.logger.Error("readiness check failed", "error", err)
 		writeError(w, http.StatusServiceUnavailable, "database is unavailable")
 		return
@@ -367,10 +374,13 @@ func (w *responseRecorder) WriteHeader(status int) {
 func (h *Handler) logRequest(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		started := time.Now()
+		w.Header().Set("X-App-Version", release.Version)
+		w.Header().Set("X-Pod-Name", release.PodName())
 		recorder := &responseRecorder{ResponseWriter: w, status: http.StatusOK}
 		next.ServeHTTP(recorder, r)
 		h.metrics.ObserveHTTPRequest(r.Method, r.Pattern, recorder.status, time.Since(started))
 		h.logger.Info("request completed",
+			"demo_id", r.Header.Get("X-Demo-ID"),
 			"method", r.Method,
 			"path", r.URL.Path,
 			"status", recorder.status,

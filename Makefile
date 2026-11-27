@@ -25,6 +25,7 @@ build: ## Собрать бинарные файлы
 	mkdir -p bin
 	CGO_ENABLED=0 go build -trimpath -o bin/server ./cmd/server
 	CGO_ENABLED=0 go build -trimpath -o bin/migrate ./cmd/migrate
+	CGO_ENABLED=0 go build -trimpath -o bin/prober ./cmd/prober
 
 migrate-up: ## Применить все миграции
 	DATABASE_URL='$(DATABASE_URL)' go run ./cmd/migrate up
